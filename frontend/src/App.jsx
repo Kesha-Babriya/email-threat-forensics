@@ -8,30 +8,62 @@ import { ForensicsTabs } from './components/ForensicsTabs.jsx';
 import { SamplePickerModal } from './components/SamplePickerModal.jsx';
 import { ForensicReportModal } from './components/ForensicReportModal.jsx';
 import { CaseHistoryModal } from './components/CaseHistoryModal.jsx';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, X, ShieldCheck, PlusCircle } from 'lucide-react';
 
 const API_BASE = import.meta.env?.VITE_API_URL || 'http://localhost:5000/api';
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4" aria-label="Loading analysis workspace" role="status">
+      <div className="panel p-4 flex items-center justify-between gap-4">
+        <div className="space-y-2 flex-1">
+          <div className="skeleton h-4 w-32" />
+          <div className="skeleton h-5 w-2/3 max-w-md" />
+          <div className="skeleton h-3.5 w-full max-w-xl" />
+        </div>
+        <div className="skeleton h-9 w-32 hidden sm:block" />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {[1, 2, 3, 4].map((n) => (
+          <div key={n} className="panel p-4 space-y-3">
+            <div className="skeleton h-3.5 w-28" />
+            <div className="flex items-center gap-3">
+              <div className="skeleton h-20 w-20 rounded-full flex-shrink-0" />
+              <div className="space-y-2 flex-1">
+                <div className="skeleton h-3.5 w-20" />
+                <div className="skeleton h-3 w-full" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="panel p-4"><div className="skeleton h-64 w-full" /></div>
+        <div className="panel p-4"><div className="skeleton h-64 w-full" /></div>
+      </div>
+    </div>
+  );
+}
 
 export function App() {
   const [report, setReport] = useState(null);
   const [samples, setSamples] = useState([]);
   const [cases, setCases] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [casesLoading, setCasesLoading] = useState(false);
   const [error, setError] = useState(null);
   const [privacyMode, setPrivacyMode] = useState(false);
+  const [modalError, setModalError] = useState(null);
 
-  // Modals
   const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
-  // Backend & DB status
   const [dbStatus, setDbStatus] = useState({
     connected: false,
     engine: 'MongoDB'
   });
 
-  // Initial load: fetch status, samples, cases, and analyze the first sample scenario
   useEffect(() => {
     fetchHealth();
     fetchSamples();
@@ -50,7 +82,7 @@ export function App() {
         });
       }
     } catch {
-      // Backend starting up
+      // Backend may still be starting up
     }
   };
 
@@ -67,6 +99,7 @@ export function App() {
   };
 
   const fetchCases = async () => {
+    setCasesLoading(true);
     try {
       const res = await fetch(`${API_BASE}/cases`);
       if (res.ok) {
@@ -75,12 +108,15 @@ export function App() {
       }
     } catch (err) {
       console.warn('Could not fetch cases:', err);
+    } finally {
+      setCasesLoading(false);
     }
   };
 
   const handleSelectSample = async (sampleId, analyst) => {
     setLoading(true);
     setError(null);
+    setModalError(null);
     try {
       const res = await fetch(`${API_BASE}/analyze/sample/${sampleId}`, {
         method: 'POST',
@@ -89,7 +125,7 @@ export function App() {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || 'Failed to analyze sample email');
       }
 
@@ -98,7 +134,9 @@ export function App() {
       setIsSampleModalOpen(false);
       fetchCases();
     } catch (err) {
-      setError(err.message || 'Error occurred during analysis');
+      const msg = err.message || 'Error occurred during sample analysis';
+      setError(msg);
+      setModalError(msg);
     } finally {
       setLoading(false);
     }
@@ -107,6 +145,7 @@ export function App() {
   const handleUploadFile = async (file, analyst) => {
     setLoading(true);
     setError(null);
+    setModalError(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -118,7 +157,7 @@ export function App() {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || 'Failed to analyze uploaded file');
       }
 
@@ -127,7 +166,9 @@ export function App() {
       setIsSampleModalOpen(false);
       fetchCases();
     } catch (err) {
-      setError(err.message || 'Error uploading file');
+      const msg = err.message || 'Error uploading email file';
+      setError(msg);
+      setModalError(msg);
     } finally {
       setLoading(false);
     }
@@ -136,6 +177,7 @@ export function App() {
   const handleAnalyzeRaw = async (rawContent, fileName, analyst) => {
     setLoading(true);
     setError(null);
+    setModalError(null);
     try {
       const res = await fetch(`${API_BASE}/analyze/raw`, {
         method: 'POST',
@@ -144,7 +186,7 @@ export function App() {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || 'Failed to analyze raw content');
       }
 
@@ -153,7 +195,9 @@ export function App() {
       setIsSampleModalOpen(false);
       fetchCases();
     } catch (err) {
-      setError(err.message || 'Error analyzing raw content');
+      const msg = err.message || 'Error analyzing raw email content';
+      setError(msg);
+      setModalError(msg);
     } finally {
       setLoading(false);
     }
@@ -164,87 +208,154 @@ export function App() {
     setIsHistoryModalOpen(false);
   };
 
+  const handleOpenNewModal = () => {
+    setModalError(null);
+    setIsSampleModalOpen(true);
+  };
+
+  const handleOpenHistory = () => {
+    fetchCases();
+    setIsHistoryModalOpen(true);
+  };
+
   return (
-    <div className="app-container max-w-7xl mx-auto px-4 py-4 md:py-6">
-      {/* Top Header */}
+    <div className="min-h-screen flex flex-col bg-soc-bg text-soc-text print-hide-app">
       <Header
         privacyMode={privacyMode}
-        onTogglePrivacy={() => setPrivacyMode(p => !p)}
-        onOpenNewModal={() => setIsSampleModalOpen(true)}
-        onOpenHistory={() => setIsHistoryModalOpen(true)}
+        onTogglePrivacy={() => setPrivacyMode((p) => !p)}
+        onOpenNewModal={handleOpenNewModal}
+        onOpenHistory={handleOpenHistory}
         caseCount={cases.length}
         dbStatus={dbStatus}
         currentCaseId={report?.caseId}
       />
 
-      {/* Error Alert */}
+      {/* Global Error Alert */}
       {error && (
-        <div className="mb-4 p-3.5 px-4 bg-red-50 border border-red-200 rounded-md flex items-center gap-2.5 text-red-800 text-xs">
-          <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Loading Banner */}
-      {loading && (
-        <div className="panel p-4 mb-4 flex items-center justify-center gap-2.5 bg-blue-50 border border-blue-200 rounded-lg shadow-sm">
-          <RefreshCw className="w-4 h-4 text-blue-600 animate-spin" />
-          <span className="text-xs text-blue-800 font-medium">
-            Analyzing email headers, tracing route hops, running AI threat engine, and validating authentication...
-          </span>
-        </div>
-      )}
-
-      {/* Active Forensic Analysis View */}
-      {report && (
-        <main>
-          {/* Executive Overview: Dual Risk & Attribution Meters */}
-          <ExecutiveThreatMeters
-            report={report}
-            onOpenReportModal={() => setIsReportModalOpen(true)}
-          />
-
-          {/* Grid Layout: Transmission Route & GeoLocation Map */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-            <RelayRouteVisualizer
-              hops={report.headers?.relayPath}
-              earliestReliableIp={report.headers?.earliestReliableIp}
-              anomalies={report.headers?.routingAnomalies}
-            />
-
-            <GeoMap
-              hops={report.headers?.relayPath}
-              earliestReliableGeo={report.earliestReliableGeo}
-            />
+        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 mt-3 alert-banner-global no-print">
+          <div
+            role="alert"
+            className="px-4 py-2.5 rounded-lg bg-red-500/15 border border-red-500/35 flex items-center justify-between gap-3 text-red-200 text-xs"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-soc-critical flex-shrink-0" aria-hidden="true" />
+              <span className="break-words">{error}</span>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => handleSelectSample('sample_bec_ceo_fraud', 'SOC-Lead-Analyst')}
+                className="btn-secondary !py-1 !px-2.5 !text-[11px]"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Dismiss error"
+                className="p-1 rounded text-red-300 hover:bg-red-500/20 transition"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-
-          {/* Threat Correlation & Identity Attribution */}
-          <ThreatGraphView graph={report.graph} report={report} />
-
-          {/* Deep Inspection Tabs (Auth, NLP, IOCs, Headers, Custody) */}
-          <ForensicsTabs report={report} privacyMode={privacyMode} />
-        </main>
+        </div>
       )}
 
-      {/* Footer Legal & Forensic Attribution Notice */}
-      <footer className="mt-8 py-5 border-t border-slate-200 text-center text-xs text-slate-500">
-        <p className="font-semibold text-slate-700">
-          AI-POWERED EMAIL THREAT DETECTION, GEOLOCATION & FORENSIC INTELLIGENCE PLATFORM (PROBLEM STATEMENT 7)
-        </p>
-        <p className="mt-1 text-[11px] text-slate-500">
-          Origin geolocation indicates technical mail transfer agent/relay infrastructure, not verified human physical location.
-        </p>
+      {/* Main SOC Workspace */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4">
+        {/* Inline Analysis Indicator when switching cases */}
+        {loading && report && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-3 px-3.5 py-2 rounded-lg bg-blue-500/15 border border-blue-500/35 flex items-center gap-2 text-xs text-blue-200 font-medium"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-soc-blue animate-spin flex-shrink-0" aria-hidden="true" />
+            <span>Updating analysis workspace…</span>
+          </div>
+        )}
+
+        {/* Initial Skeleton Loader */}
+        {!report && loading && <DashboardSkeleton />}
+
+        {/* Empty State */}
+        {!report && !loading && (
+          <div className="panel p-10 text-center max-w-lg mx-auto mt-8">
+            <div className="w-11 h-11 rounded-xl bg-soc-blue/15 border border-soc-blue/35 text-soc-blue flex items-center justify-center mx-auto mb-3">
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <h2 className="text-base font-bold text-soc-text">No Active Investigation</h2>
+            <p className="text-xs text-soc-muted mt-1.5 leading-relaxed">
+              Select a benchmark scenario, upload a <code className="font-mono text-slate-200">.eml</code> file, or paste raw RFC 5322 headers to begin analysis.
+            </p>
+            <button type="button" onClick={handleOpenNewModal} className="btn-primary mt-5">
+              <PlusCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Investigate Email</span>
+            </button>
+          </div>
+        )}
+
+        {/* Active Forensic Analysis */}
+        {report && (
+          <>
+            <ExecutiveThreatMeters
+              report={report}
+              onOpenReportModal={() => setIsReportModalOpen(true)}
+            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4 items-stretch">
+              <RelayRouteVisualizer
+                hops={report.headers?.relayPath}
+                earliestReliableIp={report.headers?.earliestReliableIp}
+                anomalies={report.headers?.routingAnomalies}
+              />
+
+              <GeoMap
+                hops={report.headers?.relayPath}
+                earliestReliableGeo={report.earliestReliableGeo}
+              />
+            </div>
+
+            <ThreatGraphView graph={report.graph} report={report} />
+
+            <ForensicsTabs report={report} privacyMode={privacyMode} />
+          </>
+        )}
+      </main>
+
+      {/* Compact Footer */}
+      <footer className="mt-auto bg-soc-card border-t border-soc-border py-3.5 px-4 sm:px-6 no-print">
+        <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-[11px] text-soc-muted">
+          <p>
+            <strong className="text-slate-200 font-semibold">AegisMail Forensics</strong> — Problem Statement 7 (P7). Heuristic risk scores and IP geolocation estimate relay infrastructure, not verified human identity or location.
+          </p>
+          <p className="flex-shrink-0">
+            Map data ©{' '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              className="text-blue-400 hover:underline"
+            >
+              OpenStreetMap
+            </a>{' '}
+            contributors • Leaflet
+          </p>
+        </div>
       </footer>
 
       {/* Modals */}
       <SamplePickerModal
         isOpen={isSampleModalOpen}
-        onClose={() => setIsSampleModalOpen(false)}
+        onClose={() => { if (!loading) setIsSampleModalOpen(false); }}
         samples={samples}
         onSelectSample={handleSelectSample}
         onUploadFile={handleUploadFile}
         onAnalyzeRaw={handleAnalyzeRaw}
         isLoading={loading}
+        error={modalError}
+        onClearError={() => setModalError(null)}
       />
 
       {report && (
@@ -260,6 +371,7 @@ export function App() {
         onClose={() => setIsHistoryModalOpen(false)}
         cases={cases}
         onSelectCase={handleSelectHistoricalCase}
+        isLoading={casesLoading}
       />
     </div>
   );

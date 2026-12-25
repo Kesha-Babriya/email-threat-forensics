@@ -1,110 +1,163 @@
-import React, { useState } from 'react';
-import { X, Search, FolderArchive, ArrowUpRight, Calendar } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Search, FolderArchive, ArrowUpRight, RefreshCw, Clock } from 'lucide-react';
+
+function getSeverityMeta(score) {
+  if (score >= 80) return { label: 'CRITICAL', badge: 'badge-critical', border: 'border-l-soc-critical' };
+  if (score >= 60) return { label: 'HIGH', badge: 'badge-high', border: 'border-l-orange-500' };
+  if (score >= 30) return { label: 'MEDIUM', badge: 'badge-warning', border: 'border-l-soc-warning' };
+  return { label: 'LOW', badge: 'badge-safe', border: 'border-l-soc-success' };
+}
 
 export const CaseHistoryModal = ({
   isOpen,
   onClose,
   cases = [],
-  onSelectCase
+  onSelectCase,
+  isLoading = false
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
-  const filteredCases = cases.filter(c => {
-    if (!searchTerm) return true;
+  const filteredCases = cases.filter((c) => {
+    if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
     const caseId = (c.caseId || '').toLowerCase();
-    const subj = (c.subject || '').toLowerCase();
+    const subj = (c.subject || c.parsedEmail?.subject || '').toLowerCase();
     const sender = (c.sender?.email || c.parsedEmail?.from?.address || '').toLowerCase();
     const threat = (c.classification?.primaryThreat || c.risk?.classification?.primaryThreat || '').toLowerCase();
     return caseId.includes(term) || subj.includes(term) || sender.includes(term) || threat.includes(term);
   });
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
-      <div className="panel w-full max-w-2xl max-h-[85vh] overflow-y-auto bg-white border border-slate-300 rounded-xl shadow-2xl">
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-[3px] flex items-center justify-center z-[9999] p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="case-history-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-soc-card border border-soc-border-strong rounded-xl shadow-soc-lg overflow-hidden"
+      >
         {/* Header */}
-        <div className="p-4 px-6 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-xl">
+        <div className="px-5 py-3.5 bg-soc-bg border-b border-soc-border flex items-center justify-between gap-3 flex-shrink-0">
           <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 m-0">
-              <FolderArchive className="w-5 h-5 text-blue-600" />
-              Case Management & History
+            <h2 id="case-history-title" className="text-sm font-bold text-soc-text flex items-center gap-2">
+              <FolderArchive className="w-4 h-4 text-soc-blue" aria-hidden="true" />
+              Saved Cases Archive
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Searchable archive of investigated email cases and campaigns (P7 Requirement).
+            <p className="text-[11px] text-soc-muted mt-0.5">
+              Search analyzed cases stored in MongoDB or local in-memory fallback.
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition cursor-pointer"
+            aria-label="Close saved cases modal"
+            className="p-1.5 rounded-md text-soc-muted hover:text-soc-text hover:bg-soc-surface transition"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Search */}
-        <div className="p-3 px-6 border-b border-slate-200 bg-slate-100/60">
-          <div className="flex items-center gap-2 bg-white py-2 px-3 rounded-lg border border-slate-300 shadow-sm">
-            <Search className="w-4 h-4 text-slate-400" />
+        <div className="px-5 py-2.5 border-b border-soc-border bg-soc-surface flex items-center gap-3 flex-shrink-0">
+          <div className="flex-1 flex items-center gap-2 bg-soc-bg py-1.5 px-3 rounded-lg border border-soc-border-strong focus-within:border-soc-blue">
+            <Search className="w-3.5 h-3.5 text-soc-dim flex-shrink-0" aria-hidden="true" />
             <input
               type="text"
               value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              placeholder="Search by Case ID, subject, sender, or threat pattern..."
-              className="bg-transparent border-0 outline-none text-slate-900 text-xs w-full"
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by Case ID, subject, sender, or threat..."
+              aria-label="Search saved cases"
+              className="bg-transparent border-0 outline-none text-soc-text placeholder:text-soc-dim text-xs w-full"
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                aria-label="Clear search"
+                className="text-soc-muted hover:text-soc-text"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
+          <span className="text-[11px] font-mono text-soc-muted whitespace-nowrap">
+            {filteredCases.length} / {cases.length}
+          </span>
         </div>
 
-        {/* Cases List */}
-        <div className="p-5 px-6 flex flex-col gap-3">
-          {filteredCases.length === 0 ? (
-            <div className="text-center py-10 text-slate-500 text-xs">
-              No investigated cases found matching your search.
+        {/* Cases */}
+        <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-2.5">
+          {isLoading ? (
+            <div className="py-12 text-center text-xs text-soc-muted flex flex-col items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-soc-blue animate-spin" aria-hidden="true" />
+              <span>Loading saved cases…</span>
+            </div>
+          ) : filteredCases.length === 0 ? (
+            <div className="text-center py-10 px-4 border border-dashed border-soc-border-strong rounded-lg bg-soc-surface text-xs">
+              <p className="font-semibold text-soc-text">
+                {cases.length === 0 ? 'No cases saved yet' : 'No matching cases found'}
+              </p>
+              <p className="text-soc-muted mt-1">
+                {cases.length === 0
+                  ? 'Analyze a scenario, uploaded file, or raw email to create a case.'
+                  : 'Try clearing the search query or trying another keyword.'}
+              </p>
             </div>
           ) : (
-            filteredCases.map(c => {
+            filteredCases.map((c) => {
               const score = c.risk?.fraudScore ?? 0;
-              const isCrit = score >= 70;
-              const isHigh = score >= 40 && score < 70;
+              const sev = getSeverityMeta(score);
+              const threat = c.classification?.primaryThreat || c.risk?.classification?.primaryThreat || 'Unclassified';
+              const sender = c.sender?.email || c.parsedEmail?.from?.address || 'Unknown';
+              const subject = c.subject || c.parsedEmail?.subject || '(No Subject)';
+              const timestamp = c.createdAt || c.analyzedAt;
 
               return (
-                <div
+                <button
                   key={c.caseId}
-                  className={`p-3.5 px-4 border rounded-lg hover:border-blue-400 hover:shadow-md cursor-pointer transition bg-white ${
-                    isCrit ? 'border-l-4 border-l-red-500' : (isHigh ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500')
-                  }`}
+                  type="button"
                   onClick={() => onSelectCase(c)}
+                  className={`text-left w-full p-3.5 border border-soc-border border-l-4 ${sev.border} rounded-lg bg-soc-surface hover:bg-soc-elevated hover:border-soc-blue/60 transition`}
                 >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="font-mono text-xs text-blue-700 font-bold">
-                        {c.caseId}
-                      </span>
-                      <div className="text-xs font-bold text-slate-900 mt-0.5">
-                        {c.subject || c.parsedEmail?.subject || 'No Subject'}
-                      </div>
+                  <div className="flex flex-wrap justify-between items-start gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] text-blue-300 font-bold">{c.caseId}</span>
+                      <div className="text-xs font-semibold text-soc-text mt-0.5 break-words">{subject}</div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className={`badge ${isCrit ? 'badge-critical' : (isHigh ? 'badge-warning' : 'badge-safe')}`}>
-                        Score: {score}/100
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span className={`badge ${sev.badge} font-mono`}>
+                        {sev.label} • {score}/100
                       </span>
-                      <ArrowUpRight className="w-4 h-4 text-slate-400" />
+                      <ArrowUpRight className="w-4 h-4 text-soc-muted" aria-hidden="true" />
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 text-xs text-slate-600 mt-2 flex-wrap">
-                    <div>Threat: <strong className="text-slate-900">{c.classification?.primaryThreat || c.risk?.classification?.primaryThreat || 'Unclassified'}</strong></div>
-                    <div>Sender: <span className="text-slate-700 font-mono">{c.sender?.email || c.parsedEmail?.from?.address || 'Unknown'}</span></div>
-                    {(c.createdAt || c.analyzedAt) && (
-                      <div className="text-slate-400 text-[11px] ml-auto">
-                        {new Date(c.createdAt || c.analyzedAt).toLocaleDateString()}
-                      </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-soc-muted mt-2 pt-2 border-t border-soc-border">
+                    <span>Threat: <strong className="text-slate-200">{threat}</strong></span>
+                    <span className="break-all">Sender: <span className="font-mono text-slate-300">{sender}</span></span>
+                    {timestamp && (
+                      <span className="text-soc-dim ml-auto inline-flex items-center gap-1 font-mono text-[10px]">
+                        <Clock className="w-3 h-3" aria-hidden="true" />
+                        {new Date(timestamp).toLocaleString()}
+                      </span>
                     )}
                   </div>
-                </div>
+                </button>
               );
             })
           )}

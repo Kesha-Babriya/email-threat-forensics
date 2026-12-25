@@ -1,4 +1,4 @@
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -6,23 +6,52 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Locate Python runtime
+let cachedPythonExecutable = null;
+
+// Locate Python runtime: PYTHON_BIN override -> bundled Windows runtime -> system python3/python
 function getPythonExecutable() {
+  if (cachedPythonExecutable) return cachedPythonExecutable;
+
+  const envBin = (process.env.PYTHON_BIN || '').trim();
+  const bundledCandidates = process.platform === 'win32'
+    ? [
+        path.resolve(process.cwd(), 'backend', 'python_runtime', 'python.exe'),
+        path.resolve(process.cwd(), 'python_runtime', 'python.exe'),
+        path.resolve(__dirname, '..', '..', 'python_runtime', 'python.exe')
+      ]
+    : [];
+
+  const systemCandidates = process.platform === 'win32'
+    ? ['python', 'py', 'python3']
+    : ['python3', 'python'];
+
   const candidates = [
-    path.resolve(process.cwd(), 'backend', 'python_runtime', 'python.exe'),
-    path.resolve(process.cwd(), 'python_runtime', 'python.exe'),
-    path.resolve(__dirname, '..', '..', 'python_runtime', 'python.exe'),
-    'python3',
-    'python',
-    'py'
+    ...(envBin ? [envBin] : []),
+    ...bundledCandidates,
+    ...systemCandidates
   ];
 
-  for (const c of candidates) {
-    if (c.includes('\\') || c.includes('/')) {
-      if (fs.existsSync(c)) return c;
+  for (const candidate of candidates) {
+    const isFilePath = candidate.includes('\\') || candidate.includes('/');
+    if (isFilePath && !fs.existsSync(candidate)) continue;
+
+    try {
+      const check = spawnSync(candidate, ['--version'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 2000
+      });
+      if (check.status === 0) {
+        cachedPythonExecutable = candidate;
+        return candidate;
+      }
+    } catch {
+      // Try next candidate
     }
   }
-  return 'python';
+
+  cachedPythonExecutable = process.platform === 'win32' ? 'python' : 'python3';
+  return cachedPythonExecutable;
 }
 
 function getAiScriptPath() {

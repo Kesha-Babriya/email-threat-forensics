@@ -115,6 +115,34 @@ npm run dev
 
 ---
 
+## Deployment (Render Docker Backend + Vercel Frontend)
+
+### Backend on Render (Docker)
+- **Root Directory:** `backend`
+- **Environment / Runtime:** `Docker` (uses [`backend/Dockerfile`](backend/Dockerfile) and [`backend/.dockerignore`](backend/.dockerignore))
+- **Health Check Path:** `/api/health`
+- **Environment Variables:**
+  - `NODE_ENV=production`
+  - `PUBLIC_DEMO_MODE=true` *(recommended for public demos — prevents user-uploaded/raw emails from being stored in or exposed via shared `/api/cases` endpoints while still returning full analysis directly to the caller)*
+  - `CORS_ORIGIN=https://<your-vercel-app>.vercel.app` *(comma-separated allowlist; omit locally to allow all origins)*
+  - `MONGODB_URI=` *(optional; omit to use the built-in `LOCAL_IN_MEMORY_FALLBACK` store)*
+  - `PYTHON_BIN=python3` *(already set in the Dockerfile)*
+- Note: Render injects `PORT` automatically, and the backend binds to `0.0.0.0`. On Windows local runs, `pythonThreatBridge.js` still prefers `backend/python_runtime/python.exe`; on Linux/Docker, it uses `python3`.
+
+### Frontend on Vercel
+- **Root Directory:** `frontend`
+- **Framework Preset:** `Vite`
+- **Install Command:** `npm ci`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variable:**
+  - `VITE_API_URL=https://<your-render-service>.onrender.com` *(accepts either the service origin or `/api`-suffixed URL; leave unset locally to use the Vite `/api` proxy)*
+
+### Public Demo Privacy Note
+There is no user authentication layer in this hackathon prototype. Always enable `PUBLIC_DEMO_MODE=true` and configure `CORS_ORIGIN` on publicly hosted deployments so uploaded `.eml` files and pasted raw emails are never saved to shared case history. Do **not** upload sensitive or confidential real emails to a public demo instance.
+
+---
+
 ## API Endpoints
 
 | Method | Path | Purpose |

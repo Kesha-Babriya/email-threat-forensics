@@ -10,9 +10,27 @@ import { SAMPLE_EMAILS } from './data/sampleEmails.js';
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
+const HOST = '0.0.0.0';
+const PUBLIC_DEMO_MODE = String(process.env.PUBLIC_DEMO_MODE || '').toLowerCase() === 'true';
+const SAMPLE_FILE_NAMES = new Set(SAMPLE_EMAILS.map(s => `${s.id}.eml`));
 
-app.use(cors({ origin: '*' }));
+// Configure CORS allowlist when CORS_ORIGIN is set (comma-separated); default '*' for local dev
+const rawCorsOrigins = (process.env.CORS_ORIGIN || '').trim();
+const allowedOrigins = rawCorsOrigins
+  ? rawCorsOrigins.split(',').map(o => o.trim().replace(/\/+$/, '')).filter(Boolean)
+  : null;
+
+app.use(cors({
+  origin: allowedOrigins
+    ? (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ''))) {
+          return callback(null, true);
+        }
+        return callback(new Error('Origin not allowed by CORS policy'));
+      }
+    : '*'
+}));
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
@@ -32,7 +50,8 @@ app.get('/api/health', (req, res) => {
       engine: 'MongoDB',
       connected: isConnected(),
       mode: isConnected() ? 'MONGODB_CONNECTED' : 'LOCAL_IN_MEMORY_FALLBACK'
-    }
+    },
+    demoMode: PUBLIC_DEMO_MODE
   });
 });
 
@@ -63,7 +82,7 @@ app.post('/api/analyze/sample/:id', async (req, res) => {
     );
 
     // Save to MongoDB if connected, else fallback
-    await persistCase(report);
+    await persistCase(report, { isSample: true });
 
     res.json(report);
   } catch (err) {
@@ -85,7 +104,7 @@ app.post('/api/analyze/upload', upload.single('file'), async (req, res) => {
       req.body.analyst || 'SOC-Lead-Investigator'
     );
 
-    await persistCase(report);
+    await persistCase(report, { isSample: false });
     res.json(report);
   } catch (err) {
     console.error('Error analyzing uploaded file:', err);
@@ -107,7 +126,7 @@ app.post('/api/analyze/raw', async (req, res) => {
       analyst || 'SOC-Forensic-Analyst'
     );
 
-    await persistCase(report);
+    await persistCase(report, { isSample: false });
     res.json(report);
   } catch (err) {
     console.error('Error analyzing raw email:', err);
@@ -115,14 +134,20 @@ app.post('/api/analyze/raw', async (req, res) => {
   }
 });
 
-// List historical cases
+// List historical cases (in PUBLIC_DEMO_MODE, exposes synthetic sample cases only)
 app.get('/api/cases', async (req, res) => {
   try {
     if (isConnected()) {
-      const cases = await Case.find().sort({ createdAt: -1 }).limit(50);
+      const filter = PUBLIC_DEMO_MODE
+        ? { fileName: { $in: Array.from(SAMPLE_FILE_NAMES) } }
+        : {};
+      const cases = await Case.find(filter).sort({ createdAt: -1 }).limit(50);
       return res.json({ cases });
     } else {
-      const cases = fallbackStorage.getAllCases();
+      const allCases = fallbackStorage.getAllCases();
+      const cases = PUBLIC_DEMO_MODE
+        ? allCases.filter(c => SAMPLE_FILE_NAMES.has(c.fileName))
+        : allCases;
       return res.json({ cases });
     }
   } catch (err) {
@@ -130,17 +155,22 @@ app.get('/api/cases', async (req, res) => {
   }
 });
 
-// Get case by ID
+// Get case by ID (in PUBLIC_DEMO_MODE, restricts lookup to synthetic sample cases only)
 app.get('/api/cases/:id', async (req, res) => {
   try {
     const id = req.params.id;
     if (isConnected()) {
-      const c = await Case.findOne({ caseId: id });
+      const filter = PUBLIC_DEMO_MODE
+        ? { caseId: id, fileName: { $in: Array.from(SAMPLE_FILE_NAMES) } }
+        : { caseId: id };
+      const c = await Case.findOne(filter);
       if (!c) return res.status(404).json({ error: 'Case not found' });
       return res.json(c);
     } else {
       const c = fallbackStorage.getCase(id);
-      if (!c) return res.status(404).json({ error: 'Case not found' });
+      if (!c || (PUBLIC_DEMO_MODE && !SAMPLE_FILE_NAMES.has(c.fileName))) {
+        return res.status(404).json({ error: 'Case not found' });
+      }
       return res.json(c);
     }
   } catch (err) {
@@ -148,7 +178,11 @@ app.get('/api/cases/:id', async (req, res) => {
   }
 });
 
-async function persistCase(report) {
+async function persistCase(report, { isSample = false } = {}) {
+  // In public demo mode, never persist user-uploaded or pasted raw emails to shared storage
+  if (PUBLIC_DEMO_MODE && !isSample) {
+    return;
+  }
   const caseDoc = {
     caseId: report.caseId,
     evidenceId: report.evidenceId,
@@ -231,8 +265,8 @@ async function persistCase(report) {
 // Start Server
 async function start() {
   await connectDB();
-  const server = app.listen(PORT, () => {
-    console.log(`✔ Backend server running on port: ${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`✔ Backend server listening on http://${HOST}:${PORT} (public demo mode: ${PUBLIC_DEMO_MODE ? 'ON' : 'OFF'})`);
   });
 
   server.on('error', (err) => {

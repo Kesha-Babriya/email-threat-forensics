@@ -10,7 +10,13 @@ import { ForensicReportModal } from './components/ForensicReportModal.jsx';
 import { CaseHistoryModal } from './components/CaseHistoryModal.jsx';
 import { AlertTriangle, RefreshCw, X, ShieldCheck, PlusCircle } from 'lucide-react';
 
-const API_BASE = import.meta.env?.VITE_API_URL || 'http://localhost:5000/api';
+function resolveApiBase() {
+  const configured = (import.meta.env?.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (!configured) return '/api';
+  return configured.endsWith('/api') ? configured : `${configured}/api`;
+}
+
+const API_BASE = resolveApiBase();
 
 function DashboardSkeleton() {
   return (

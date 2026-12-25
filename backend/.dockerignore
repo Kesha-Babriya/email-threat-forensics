@@ -1,0 +1,24 @@
+# Node dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Windows-only bundled Python runtime (Linux image installs python3)
+python_runtime/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Git / OS / Editor files
+.git/
+.gitignore
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
